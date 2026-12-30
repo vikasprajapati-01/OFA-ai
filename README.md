@@ -150,6 +150,14 @@ The [original December 30 run](docs/lab-2026-12-30.jsonl) recorded 30,000 comple
 4. Verify the target schema and release the API before the UI. `GET /` checks liveness. `GET /ready` returns `{"ok":true}` or a 503 with `ok` false, caching database readiness for ten seconds. Match `X-Request-Id` to structured request and operation events. Monitor errors, timeouts, throttling and unresolved reservations. Lab dashboards are separate from production monitoring.
 5. Verify session restoration, plan changes, history ownership, provider entitlements and media delivery with authorized test accounts before public launch.
 
+### Clerk on the OFA production domain
+
+On `ofa-ai.vercel.app`, [ClerkProvider](frontend/src/main.jsx) loads Clerk through `/__clerk`. The [Vercel rewrite](frontend/vercel.json) sends those requests to the [server proxy](backend/middleware/clerkProxy.js) before the SPA fallback. The Clerk secret stays on the API server. Preview and local builds use Clerk directly.
+
+1. Set the backend Production variable `FRONTEND_ORIGIN=https://ofa-ai.vercel.app`. Use the same production Clerk instance for the API and UI.
+2. Deploy the backend first, then the frontend. In Clerk, select **Production → Domains → Frontend API → Set proxy configuration** and verify `https://ofa-ai.vercel.app/__clerk`. See [Clerk's proxy guide](https://clerk.com/docs/guides/dashboard/dns-domains/proxy-fapi).
+3. Check that `/__clerk/npm/@clerk/clerk-js@6/dist/clerk.browser.js` serves JavaScript. Test `/login`, `/ai` and `/plans` in a signed-out browser. If the deployment domains change, update the host check, rewrite, frontend origin and Clerk configuration together.
+
 ### Known limitations
 
 Rate limiting is per process. Shared production quotas for provider spend and abuse prevention need additional controls. Receipt retention, inactive-account recovery, alerting and backups require operational policies. File signatures provide preliminary validation. Hard termination can bypass temporary cleanup. Resume feedback can contain personal data. Cloudinary links may be public, and deleting a creation does not delete remote media. Review delivery restrictions, orphan cleanup and PDF isolation before accepting sensitive content.

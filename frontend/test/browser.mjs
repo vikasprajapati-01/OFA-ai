@@ -200,8 +200,18 @@ try {
   await button('Use dark theme').click()
   await page.waitForSelector('html[data-theme=dark]')
   if (process.env.OFA_SCREENSHOTS) await page.screenshot({path:join(tmpdir(),'ofa-dark.png')})
-  await page.goto(origin+'/ai?guest')
-  await page.getByText('Test login').waitFor()
+  for (const path of ['/login', '/ai', '/ai/blog-title']) {
+    await page.goto(origin+path+'?guest')
+    assert.equal(await page.getByText('Test login').getAttribute('data-destination'),path==='/login' ? '/ai' : path)
+  }
+  await page.goto(origin+'/login')
+  await page.waitForURL(origin+'/ai')
+  await page.goto(origin+'/ai?unavailable')
+  await button('Retry').waitFor()
+  assert.equal(await page.locator('.skeleton').count(),0)
+  await page.goto(origin+'/plans?unavailable')
+  await button('Reload plans').waitFor()
+  assert.equal(await page.getByText('Test pricing').count(),0)
   assert.deepEqual(errors,[])
   console.log('Generation, lost-response retry, queue polling, theme and guest sign-in passed')
 } finally {
