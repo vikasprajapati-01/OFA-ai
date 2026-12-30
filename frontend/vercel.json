@@ -1,6 +1,11 @@
 {
     "rewrites": [
         {
+            "source": "/__clerk/:path*",
+            "has": [{ "type": "host", "value": "ofa-ai.vercel.app" }],
+            "destination": "https://ofa-ai-server.vercel.app/__clerk/:path*"
+        },
+        {
             "source": "/(.*)",
             "destination": "/"
         }

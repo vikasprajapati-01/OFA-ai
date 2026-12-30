@@ -6,6 +6,7 @@ import cors from 'cors';
 import compression from 'compression';
 import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
 import { clerkMiddleware } from '@clerk/express';
+import { proxyClerk } from './middleware/clerkProxy.js';
 import sql from './config/db.js';
 import { databaseUnavailable, diagnostic } from './config/errors.js';
 import { ready } from './config/readiness.js';
@@ -20,6 +21,10 @@ app.set('trust proxy', lab || process.env.VERCEL ? 1 : false);
 if (!lab) await cloudinaryConfig();
 const origins = process.env.FRONTEND_ORIGIN ? [process.env.FRONTEND_ORIGIN] :
     ['http://localhost:5173', 'http://127.0.0.1:5173'];
+// Forward Clerk requests before body parsers consume the stream.
+if (!lab && process.env.VERCEL_ENV === 'production') {
+    app.use('/__clerk', proxyClerk);
+}
 app.use(cors({ origin: origins, exposedHeaders: ['Retry-After','X-Request-Id'] }));
 app.use((req, res, next) => {
     req.id = randomUUID();

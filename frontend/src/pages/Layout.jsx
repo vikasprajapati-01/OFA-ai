@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Outlet, useLocation } from 'react-router-dom'
-import { useUser, SignIn, ClerkFailed } from '@clerk/react'
+import { Navigate, Outlet, useLocation } from 'react-router-dom'
+import { useUser, SignIn } from '@clerk/react'
+import ClerkLoadingState from '../components/ClerkLoadingState'
 import Sidebar from '../components/Sidebar'
 import Navbar from '../components/Navbar'
 import { useApi } from '../api'
@@ -35,14 +36,15 @@ function Workspace() {
   </div>
 }
 
-export default function Layout() {
+export default function Layout({login=false}) {
   const {user, isLoaded} = useUser()
   const {pathname} = useLocation()
-  if (!isLoaded) return <main className="wrap">
-    <ClerkFailed><p role="alert">Account access unavailable. <button onClick={()=>location.reload()}>Retry</button></p></ClerkFailed>
-    <div aria-label="Loading workspace" className="skeleton loading"/></main>
-  if (!user) return <><Navbar/><main className="signin">
-    <h1>Sign in to your workspace</h1><SignIn routing="hash" forceRedirectUrl={pathname} signUpForceRedirectUrl={pathname}/>
+  const destination = login ? '/ai' : pathname
+  if (!isLoaded || !user) return <><Navbar/><main className="signin">
+    <h1>Sign in to your workspace</h1>
+    {isLoaded ? <SignIn routing="hash" withSignUp forceRedirectUrl={destination} signUpForceRedirectUrl={destination}/>
+      : <ClerkLoadingState/>}
   </main></>
+  if (login) return <Navigate to="/ai" replace/>
   return <Workspace key={user.id}/>
 }
