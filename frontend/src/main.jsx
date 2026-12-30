@@ -19,7 +19,7 @@ const dark = {colorPrimary:'#8cdec0', colorBackground:'#1a2824', colorForeground
 export function Account() {
   const {theme} = useTheme()
   if (!key && import.meta.env.PROD) return <p role="alert">Account access is not configured.</p>
-  return <ClerkProvider publishableKey={key} proxyUrl={proxyUrl} signInUrl="/login"
+  return <ClerkProvider publishableKey={key} proxyUrl={proxyUrl} signInUrl="/login" signUpUrl="/sign-up"
     signInFallbackRedirectUrl="/ai" signUpFallbackRedirectUrl="/ai"
     afterSignOutUrl="/" appearance={{variables:theme==='dark' ? dark : light}}>
     <BrowserRouter><App/></BrowserRouter>

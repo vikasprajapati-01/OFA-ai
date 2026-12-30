@@ -17,7 +17,8 @@ export default function App() {
     <Suspense fallback={<div className="wrap loading skeleton" aria-label="Opening workspace"/>}>
     <Routes>
       <Route path="/" element={<Home/>}/>
-      <Route path="/login" element={<Layout login/>}/>
+      <Route path="/login" element={<Layout authPage="login"/>}/>
+      <Route path="/sign-up" element={<Layout authPage="sign-up"/>}/>
       <Route path="/plans" element={<><Navbar/><main><Plans dedicated/></main><Footer/></>}/>
       <Route path="/ai" element={<Layout/>}>
         <Route index element={<Dashboard/>}/>
