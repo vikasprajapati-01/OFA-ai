@@ -1,115 +1,56 @@
-import React, { useState } from 'react'
-import Markdown from 'react-markdown'
-import { HiChevronDown, HiChevronUp } from 'react-icons/hi2'
-import axios from 'axios'
-import toast from 'react-hot-toast'
-import { useAuth } from '@clerk/react'
+import { useState } from 'react'
+import { LuChevronDown, LuChevronUp } from 'react-icons/lu'
+import { useApi, message } from '../api'
 
-const typeColors = {
-  image: { from: '#3588F2', to: '#0BB0D7' },
-  article: { from: '#6366f1', to: '#8b5cf6' },
-  blog: { from: '#C341F6', to: '#8E37EB' },
-  resume: { from: '#00DA83', to: '#009BB3' },
-}
-
-const ItemCreation = ({ item }) => {
-  const [expanded, setExpanded] = useState(false)
-  const [content, setContent] = useState(item.content ?? null)
-  const [loadingContent, setLoadingContent] = useState(false)
-  const { getToken } = useAuth()
-  const colors = typeColors[item.type] || { from: '#6366f1', to: '#8b5cf6' }
-  
-  // Text content is loaded only when the card is opened (images already have their URL)
-  const handleToggle = async () => {
-    const opening = !expanded
-    setExpanded(opening)
-
-    if (opening && content === null) {
-      setLoadingContent(true)
-      try {
-        const { data } = await axios.get(`/api/user/get-creation/${item.id}`, {
-          headers: { Authorization: `Bearer ${await getToken()}` }
-        })
-        if (data.success) setContent(data.content)
-        else toast.error(data.message)
-      } catch (error) {
-        toast.error(error.response?.data?.message || error.message)
+export default function ItemCreation({item,reload}) {
+  const [open,setOpen] = useState(false)
+  const [content,setContent] = useState(item.content)
+  const [Result,setResult] = useState(null)
+  const [busy,setBusy] = useState(false)
+  const [error,setError] = useState('')
+  const [title,setTitle] = useState(item.title || '')
+  const [edit,setEdit] = useState(false)
+  const api = useApi()
+  async function request(method) {
+    if (busy) return
+    const warning = item.type === 'image' ? ' The image may still be accessible by URL.' : ''
+    if (method==='DELETE' && !confirm('Delete this result from history? Used generations will stay the same.' + warning)) return
+    setBusy(true)
+    setError('')
+    try {
+      if (method==='GET') {
+        // Fetch the renderer and the saved text together on first expansion.
+        const [renderer, data] = await Promise.all([
+          import('./Result'),
+          content ? null : api('user/get-creation/'+item.id)
+        ])
+        if (data) setContent(data.content)
+        setResult(()=>renderer.default)
+      } else {
+        await api('user/creations/'+item.id,{method,data:method==='PATCH' ? {title} : undefined})
+        reload()
       }
-      setLoadingContent(false)
-    }
+    } catch (e) { setError(message(e)) }
+    finally { setBusy(false) }
   }
-
-  return (
-    <div
-      className="glass-card"
-      onClick={handleToggle}
-      style={{ padding: '16px 20px', cursor: 'pointer', borderRadius: '12px' }}
-    >
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <h2 style={{
-            fontSize: '0.875rem',
-            fontWeight: 600,
-            color: 'var(--text)',
-            whiteSpace: 'nowrap',
-            overflow: 'hidden',
-            textOverflow: 'ellipsis',
-            marginBottom: '4px',
-          }}>
-            {item.prompt}
-          </h2>
-          <p style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
-            {item.type} · {new Date(item.created_at).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' })}
-          </p>
-        </div>
-
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexShrink: 0 }}>
-          {/* Type badge */}
-          <span style={{
-            background: `linear-gradient(135deg, ${colors.from}22, ${colors.to}22)`,
-            border: `1px solid ${colors.from}44`,
-            color: colors.from,
-            padding: '3px 12px',
-            borderRadius: '99px',
-            fontSize: '0.72rem',
-            fontWeight: 600,
-            textTransform: 'capitalize',
-          }}>
-            {item.type}
-          </span>
-          {/* Expand icon */}
-          <span style={{ color: 'var(--text-muted)', display: 'flex' }}>
-            {expanded
-              ? <HiChevronUp style={{ width: '16px', height: '16px' }} />
-              : <HiChevronDown style={{ width: '16px', height: '16px' }} />
-            }
-          </span>
-        </div>
+  return <article>
+    <button className="row entry" aria-expanded={open} onClick={()=>{
+      setOpen(!open)
+      if(!open && !Result) request('GET')
+    }}>
+      <span className="tag">{item.type}</span><strong>{item.title || item.prompt}</strong>
+      <small className="end">{new Date(item.created_at).toLocaleDateString()}</small>
+      {open ? <LuChevronUp/> : <LuChevronDown/>}
+    </button>
+    {open && <div className="detail">
+      {busy ? <div className="skeleton"/> : Result && content && <Result image={item.type==='image'} content={content}/>}
+      {error && <p role="alert">{error} {!Result && <button onClick={()=>request('GET')}>Retry</button>}</p>}
+      <div className="row">
+        {edit && <><input aria-label="Creation title" value={title} maxLength="120" onChange={e=>setTitle(e.target.value)}/>
+          <button disabled={busy || !title.trim()} onClick={()=>request('PATCH')}>Save</button></>}
+        <button disabled={busy} onClick={()=>{setTitle(item.title || '');setEdit(!edit)}}>{edit ? 'Cancel' : 'Rename'}</button>
+        {!edit && <button className="end danger" disabled={busy} onClick={()=>request('DELETE')}>Delete</button>}
       </div>
-
-      {expanded && (
-        <div style={{
-          marginTop: '16px',
-          paddingTop: '16px',
-          borderTop: '1px solid var(--border)',
-        }}>
-          {item.type === 'image' ? (
-            <img
-              src={content}
-              alt="Generated"
-              style={{ width: '100%', maxWidth: '400px', borderRadius: '10px', objectFit: 'cover' }}
-            />
-          ) : (
-            <div style={{ fontSize: '0.875rem', color: 'var(--text-secondary)', maxHeight: '300px', overflowY: 'auto' }}>
-              <div className="reset-tw">
-                {loadingContent ? <p>Loading...</p> : <Markdown>{content || ''}</Markdown>}
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-    </div>
-  )
+    </div>}
+  </article>
 }
-
-export default ItemCreation

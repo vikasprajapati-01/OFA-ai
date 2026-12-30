@@ -6,7 +6,13 @@
   "type": "module",
   "scripts": {
     "server": "nodemon server.js",
-    "start": "node server.js"
+    "start": "node server.js",
+    "db:check": "node check-db.js",
+    "test": "node --test --test-concurrency=1 test/*.test.js",
+    "test:unit": "node --test test/unit.test.js",
+    "test:integration": "node --test test/integration.test.js",
+    "test:db": "node --test test/concurrency.test.js test/migration.test.js",
+    "test:queue": "node --test test/queue.test.js"
   },
   "keywords": [],
   "author": "",
@@ -25,7 +31,7 @@
     "ioredis": "^6.0.0",
     "multer": "^2.2.0",
     "openai": "^6.44.0",
-    "pdf-parse": "^1.1.1",
+    "pdf-parse": "^2.4.5",
     "pg": "^8.23.1",
     "prom-client": "^15.1.3"
   },

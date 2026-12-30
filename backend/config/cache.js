@@ -1,50 +1,41 @@
 import Redis from 'ioredis';
+import { randomUUID } from 'node:crypto';
+import { count } from './events.js';
 
-// Counters printed every 10 s in test mode (see server.js)
-export const cacheStats = { hit: 0, miss: 0, err: 0 };
+export const redis = process.env.REDIS_URL && process.env.CACHE_ENABLED !== 'false'
+    ? new Redis(process.env.REDIS_URL, { maxRetriesPerRequest: 1, enableOfflineQueue: false,
+        commandTimeout: 300, connectTimeout: 1000 }) : null;
+const ttl = Number(process.env.CACHE_TTL_SECONDS || 30);
+const error = () => count('cache_error');
+redis?.on('error', error);
 
-const TTL_SECONDS = Number(process.env.CACHE_TTL_SECONDS) || 30;
-
-// No REDIS_URL = cache is simply turned off (e.g. on Vercel)
-let redis = null;
-if (process.env.REDIS_URL) {
-    redis = new Redis(process.env.REDIS_URL, {
-        maxRetriesPerRequest: 1,     // fail fast, then fall back to the database
-        enableOfflineQueue: false,
-        connectTimeout: 2000,
-    });
-    redis.on('error', () => { cacheStats.err++; });
+// Only cache the default page. A generation token prevents a slow database
+// read from refilling a page that was invalidated while the query ran.
+const keys = user => ['ofa:list:' + user, 'ofa:version:' + user];
+export async function readList(user) {
+    if (redis) {
+        try {
+            const [body, version] = await redis.mget(...keys(user));
+            count(body ? 'cache_hit' : 'cache_miss');
+            return { body, version: version || '' };
+        } catch { error(); }
+    }
+    return {};
 }
 
-const keyFor = (userId) => `creations:${userId}`;
-
-export const getCachedList = async (userId, field) => {
-    if (!redis) return null;
+export async function storeList(user, version, body) {
+    if (!redis || version === undefined) return;
     try {
-        const value = await redis.hget(keyFor(userId), field);
-        if (value) cacheStats.hit++; else cacheStats.miss++;
-        return value;
-    } catch {
-        cacheStats.err++;
-        return null;
-    }
-};
+        await redis.eval(`if (redis.call('get', KEYS[2]) or '') == ARGV[1] then
+            return redis.call('set', KEYS[1], ARGV[2], 'EX', ARGV[3]) end`,
+            2, ...keys(user), version, body, ttl);
+    } catch { error(); }
+}
 
-// Not awaited by the caller: saving to the cache must never slow the response
-export const setCachedList = (userId, field, body) => {
+export async function invalidateCreations(user) {
     if (!redis) return;
-    redis.multi()
-        .hset(keyFor(userId), field, body)
-        .expire(keyFor(userId), TTL_SECONDS)
-        .exec()
-        .catch(() => { cacheStats.err++; });
-};
-
-export const invalidateCreations = async (userId) => {
-    if (!redis) return;
+    const [key, version] = keys(user);
     try {
-        await redis.del(keyFor(userId));
-    } catch {
-        cacheStats.err++;
-    }
-};
+        await redis.multi().del(key).set(version, randomUUID(), 'EX', ttl + 60).exec();
+    } catch { error(); }
+}

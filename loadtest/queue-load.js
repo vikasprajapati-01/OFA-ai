@@ -1,10 +1,9 @@
+import { localURL } from './local.js';
 import http from 'k6/http';
 import { check, sleep } from 'k6';
 import { Trend, Counter } from 'k6/metrics';
 
-// MODE=queue : POST /api/queue/generate-article, then poll until the job is completed
-// MODE=sync  : POST /api/ai/generate-article and wait for the answer (the old way)
-const BASE_URL = __ENV.BASE_URL || 'http://localhost:8080';
+const BASE_URL = localURL('http://localhost:8080');
 const SECRET = __ENV.SECRET;
 const MODE = __ENV.MODE || 'queue';
 const JOBS = Number(__ENV.JOBS) || 600;
@@ -16,7 +15,9 @@ const acceptMs = new Trend('accept_ms', true);   // time until the server answer
 const doneMs = new Trend('done_ms', true);       // time until the user actually has the text
 const notDone = new Counter('jobs_not_completed');
 
-export const options = {
+export const options = { maxRedirects: 0,
+  thresholds: { checks: ['rate==1'], jobs_not_completed: ['count==0'], dropped_iterations: ['count==0'] },
+  systemTags: ['status', 'method', 'name', 'scenario', 'expected_response'],
   scenarios: {
     burst: {
       executor: 'constant-arrival-rate',
@@ -38,13 +39,14 @@ const headers = (user) => ({
 });
 
 export default function () {
+  notDone.add(0);
   const user = `loadtest_prem_q${__VU % 50}`;
   const body = JSON.stringify({ prompt: `Write an article about topic ${__VU}-${__ITER}` });
   const start = Date.now();
 
   if (MODE === 'sync') {
     const res = http.post(`${BASE_URL}/api/ai/generate-article`, body, { headers: headers(user), tags: { endpoint: 'sync' } });
-    const ok = check(res, { 'sync 200': (r) => r.status === 200 });
+    const ok = check(res, { 'synchronous result': (r) => r.status === 200 && !!r.json('data') });
     acceptMs.add(res.timings.duration);
     if (ok) doneMs.add(res.timings.duration); else notDone.add(1);
     return;
@@ -52,15 +54,18 @@ export default function () {
 
   const res = http.post(`${BASE_URL}/api/queue/generate-article`, body, { headers: headers(user), tags: { endpoint: 'enqueue' } });
   acceptMs.add(res.timings.duration);
-  if (!check(res, { 'accepted 202': (r) => r.status === 202 })) { notDone.add(1); return; }
+  if (!check(res, { 'accepted 202': (r) => r.status === 202 && !!r.json('jobId') })) { notDone.add(1); return; }
 
   const id = res.json('jobId');
   while (Date.now() - start < GIVE_UP_MS) {
     sleep(POLL_MS / 1000);
-    const s = http.get(`${BASE_URL}/api/queue/jobs/${id}`, { headers: headers(user), tags: { endpoint: 'poll' } });
-    const state = s.status === 200 ? s.json('state') : null;
-    if (state === 'completed') { doneMs.add(Date.now() - start); return; }
-    if (state === 'failed') { notDone.add(1); return; }
+    const s = http.get(http.url`${BASE_URL}/api/queue/jobs/${id}`, { headers: headers(user), tags: { endpoint: 'poll', name: 'GET /api/queue/jobs/:id' } });
+    if (s.status !== 200 || s.json('state') === 'failed') break;
+    if (s.json('state') === 'completed') {
+      if (!check(s, { 'completed with text': r => !!r.json('data') })) notDone.add(1);
+      else doneMs.add(Date.now() - start);
+      return;
+    }
   }
   notDone.add(1);
 }

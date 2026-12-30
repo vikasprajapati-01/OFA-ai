@@ -1,0 +1,91 @@
+diff --git a/src/App.jsx b/src/App.jsx
+index 3a4b0c1..96918f3 100644
+--- a/src/App.jsx
++++ b/src/App.jsx
+@@ -6,9 +6,9 @@ import Plans from './components/Plans'
+ import { Toaster } from 'react-hot-toast'
+ import Home from './pages/Home'
+ import Layout from './pages/Layout'
+-import Dashboard from './pages/Dashboard'
+ import { AiToolsData } from './assets/data'
+
++const Dashboard = lazy(()=>import('./pages/Dashboard'))
+ const ToolPage = lazy(()=>import('./pages/ToolPage'))
+
+ export default function App() {
+diff --git a/src/components/ItemCreation.jsx b/src/components/ItemCreation.jsx
+index 7c1416e..840553e 100644
+--- a/src/components/ItemCreation.jsx
++++ b/src/components/ItemCreation.jsx
+@@ -1,11 +1,11 @@
+ import { useState } from 'react'
+ import { LuChevronDown, LuChevronUp } from 'react-icons/lu'
+ import { useApi, message } from '../api'
++import Result from './Result'
+
+ export default function ItemCreation({item,reload}) {
+   const [open,setOpen] = useState(false)
+   const [content,setContent] = useState(item.content)
+-  const [Result,setResult] = useState(null)
+   const [busy,setBusy] = useState(false)
+   const [error,setError] = useState('')
+   const [title,setTitle] = useState(item.title || '')
+@@ -17,15 +17,8 @@ export default function ItemCreation({item,reload}) {
+     setBusy(true)
+     setError('')
+     try {
+-      if (method==='GET') {
+-        // Fetch the renderer and the saved text together on first expansion.
+-        const [renderer, data] = await Promise.all([
+-          import('./Result'),
+-          content ? null : api('user/get-creation/'+item.id)
+-        ])
+-        if (data) setContent(data.content)
+-        setResult(()=>renderer.default)
+-      } else {
++      if (method==='GET') setContent((await api('user/get-creation/'+item.id)).content)
++      else {
+         await api('user/creations/'+item.id,{method,data:method==='PATCH' ? {title} : undefined})
+         reload()
+       }
+@@ -35,15 +28,15 @@ export default function ItemCreation({item,reload}) {
+   return <article>
+     <button className="row entry" aria-expanded={open} onClick={()=>{
+       setOpen(!open)
+-      if(!open && !Result) request('GET')
++      if(!open && !content) request('GET')
+     }}>
+       <span className="tag">{item.type}</span><strong>{item.title || item.prompt}</strong>
+       <small className="end">{new Date(item.created_at).toLocaleDateString()}</small>
+       {open ? <LuChevronUp/> : <LuChevronDown/>}
+     </button>
+     {open && <div className="detail">
+-      {busy ? <div className="skeleton"/> : Result && content && <Result image={item.type==='image'} content={content}/>}
+-      {error && <p role="alert">{error} {!Result && <button onClick={()=>request('GET')}>Retry</button>}</p>}
++      {busy ? <div className="skeleton"/> : content && <Result image={item.type==='image'} content={content}/>}
++      {error && <p role="alert">{error} {!content && <button onClick={()=>request('GET')}>Retry</button>}</p>}
+       <div className="row">
+         {edit && <><input aria-label="Creation title" value={title} maxLength="120" onChange={e=>setTitle(e.target.value)}/>
+           <button disabled={busy || !title.trim()} onClick={()=>request('PATCH')}>Save</button></>}
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -3,7 +3,6 @@
+   <head>
+     <meta charset="UTF-8" />
+     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+-    <link rel="preload" as="font" type="font/woff2" crossorigin media="(min-width: 961px)" href="/node_modules/@fontsource-variable/dm-sans/files/dm-sans-latin-wght-normal.woff2" />
+     <title>OFA — AI workspace</title>
+   </head>
+diff --git a/src/index.css b/src/index.css
+--- a/src/index.css
++++ b/src/index.css
+@@ -179,6 +179,5 @@
+   .historyTitle {gap:8px}
+   .summary span:first-of-type {order:3;flex-basis:100%}
+-  /* Reserve both lines while the plan and history count load. */
+-  .summary {gap:8px 12px;padding:14px;min-height:calc(38px + 3em)}
++  .summary {gap:8px 12px;padding:14px}
+   .detail {padding:0 12px 14px}
+ }

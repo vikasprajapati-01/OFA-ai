@@ -8,8 +8,8 @@ const aiRouter = express.Router();
 aiRouter.post('/generate-article', auth, generateArticle);
 aiRouter.post('/generate-blog-title', auth, generateBlogTitle);
 aiRouter.post('/generate-image', auth, generateImage);
-aiRouter.post('/remove-image-bg', auth, requirePremium, upload.single('image'), removeImageBG);
-aiRouter.post('/remove-image-object', auth, requirePremium, upload.single('image'), removeImageObject);
-aiRouter.post('/review-resume', auth, requirePremium, upload.single('resume'), reviewResume);
+aiRouter.post('/remove-image-bg', auth, requirePremium, upload('image'), removeImageBG);
+aiRouter.post('/remove-image-object', auth, requirePremium, upload('image'), removeImageObject);
+aiRouter.post('/review-resume', auth, requirePremium, upload('resume'), reviewResume);
 
 export default aiRouter;

@@ -55,52 +55,60 @@ jobs:
         run: npm ci
         working-directory: backend
 
+      - name: Validate local service configuration
+        run: docker compose config --quiet
+
       - name: Create the tables
         run: |
           sudo apt-get install -y postgresql-client
-          psql "postgres://postgres:ci@localhost:5432/loadtest" -v ON_ERROR_STOP=1 -f loadtest/schema.sql
+          psql "postgres://postgres:ci@localhost:5432/loadtest" -v ON_ERROR_STOP=1 -f backend/migrations/001_operations.sql -f loadtest/schema.sql
 
       - uses: grafana/setup-k6-action@v1
 
-      - name: Start the backend in test mode (dummy keys only)
+      - name: Run backend regression suites against disposable services
+        working-directory: backend
+        env:
+          LOCAL_DATABASE_URL: postgres://postgres:ci@127.0.0.1:5432/loadtest
+          REDIS_URL: redis://127.0.0.1:6379
+        run: npm test
+
+      - name: Start the isolated backend
         working-directory: backend
         env:
           PORT: "3000"
           LOAD_TEST: "true"
           LOAD_TEST_SECRET: ci-secret
-          CLERK_PUBLISHABLE_KEY: pk_test_ZXhhbXBsZS5jbGVyay5hY2NvdW50cy5kZXYk
-          CLERK_SECRET_KEY: sk_test_ci_dummy
-          CLOUDINARY_CLOUD_NAME: ci
-          CLOUDINARY_API_KEY: ci
-          CLOUDINARY_API_SECRET: ci
-          GEMINI_API_KEY: ci
-          CLIPDROP_API_KEY: ci
+          NODE_ENV: test
           LOCAL_DATABASE_URL: postgres://postgres:ci@localhost:5432/loadtest
           REDIS_URL: redis://localhost:6379
           PG_POOL_MAX: "15"
           RATE_LIMIT_PER_MIN: "100000"
         run: |
           node server.js > ../server.log 2>&1 &
-          for i in $(seq 1 30); do curl -sf http://localhost:3000/ && break; sleep 1; done
+          for i in $(seq 1 30); do curl -sf http://localhost:3000/ready && exit 0; sleep 1; done
+          exit 1
 
       - name: Run the smoke test
-        run: k6 run -e SECRET=ci-secret -e BASE_URL=http://localhost:3000 loadtest/smoke.js
+        run: k6 run --no-usage-report -e SECRET=ci-secret -e BASE_URL=http://localhost:3000 loadtest/smoke.js
 
       - name: Show the server log if something failed
         if: failure()
-        run: cat server.log
+        run: if [ -f server.log ]; then cat server.log; fi
 
   production-mode:
     name: Production mode (lab hooks must be inert)
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    strategy:
+      matrix:
+        node: [22, 24]
 
     steps:
       - uses: actions/checkout@v6
 
       - uses: actions/setup-node@v6
         with:
-          node-version: 22
+          node-version: ${{ matrix.node }}
           cache: npm
           cache-dependency-path: backend/package-lock.json
 
@@ -110,28 +118,8 @@ jobs:
 
       - uses: grafana/setup-k6-action@v1
 
-      - name: Start the backend WITHOUT test mode (like production)
-        working-directory: backend
-        env:
-          PORT: "3000"
-          CLERK_PUBLISHABLE_KEY: pk_test_ZXhhbXBsZS5jbGVyay5hY2NvdW50cy5kZXYk
-          CLERK_SECRET_KEY: sk_test_ci_dummy
-          CLOUDINARY_CLOUD_NAME: ci
-          CLOUDINARY_API_KEY: ci
-          CLOUDINARY_API_SECRET: ci
-          GEMINI_API_KEY: ci
-          CLIPDROP_API_KEY: ci
-          DATABASE_URL: postgresql://user:pass@localhost.invalid/db
-        run: |
-          node server.js > ../server.log 2>&1 &
-          for i in $(seq 1 30); do curl -sf http://localhost:3000/ && break; sleep 1; done
-
-      - name: Prove the lab hooks are inert
-        run: k6 run -e BASE_URL=http://localhost:3000 loadtest/prod-mode.js
-
-      - name: Show the server log if something failed
-        if: failure()
-        run: cat server.log
+      - name: Prove that lab hooks are inert with outbound fetch disabled
+        run: node loadtest/production-check.mjs
 
   frontend-build:
     name: Frontend build
@@ -151,6 +139,21 @@ jobs:
         run: npm ci
         working-directory: frontend
 
-      - name: Build
-        run: npm run build
+      - name: Lint and test in Chromium
+        working-directory: frontend
+        run: |
+          npm run lint
+          npx playwright install --with-deps chromium
+          npm test
+
+      - name: Build with dummy public settings
+        env:
+          VITE_BASE_URL: https://example.invalid
+          VITE_CLERK_PUBLISHABLE_KEY: pk_test_ZXhhbXBsZS5jbGVyay5hY2NvdW50cy5kZXYk
+        run: |
+          npm run build
+          if grep -E 'queue/jobs|x-load-test|loadtest_preview|Test login|lab-secret' dist/assets/*.js >/dev/null; then
+            echo "Lab code found in the production frontend"
+            exit 1
+          fi
         working-directory: frontend

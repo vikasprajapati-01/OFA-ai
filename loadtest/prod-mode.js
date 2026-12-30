@@ -1,9 +1,10 @@
+import { localURL } from './local.js';
 import http from 'k6/http';
 import { check } from 'k6';
 
 // Starts against a server running WITHOUT test mode (like production) and proves the lab hooks are inert.
-const BASE_URL = __ENV.BASE_URL || 'http://localhost:3100';
-export const options = { vus: 1, iterations: 1, thresholds: { checks: ['rate==1'] } };
+const BASE_URL = localURL('http://localhost:3100');
+export const options = { maxRedirects: 0, vus: 1, iterations: 1, thresholds: { checks: ['rate==1'] } };
 
 export default function () {
   const fake = { headers: { 'Content-Type': 'application/json', 'x-load-test-user': 'loadtest_prem_x', 'x-load-test-secret': 'ci-secret', 'x-load-test-plan': 'premium' } };

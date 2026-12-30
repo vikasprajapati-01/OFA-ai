@@ -18,6 +18,7 @@ new client.Gauge({
     collect() {
         const s = typeof poolStats === 'function' ? poolStats() : null;
         if (!s) return;
+        this.set({ state: 'max' }, s.max);
         this.set({ state: 'total' }, s.total);
         this.set({ state: 'idle' }, s.idle);
         this.set({ state: 'waiting' }, s.waiting);
@@ -26,31 +27,33 @@ new client.Gauge({
 
 // Queue depth (only when the queue is switched on)
 if (process.env.QUEUE_ENABLED === 'true' && process.env.REDIS_URL) {
-    const { getQueue } = await import('./queue.js');
+    const { getQueue, bounded } = await import('./queue.js');
     new client.Gauge({
         name: 'queue_jobs',
         help: 'BullMQ jobs by state',
         labelNames: ['state'],
         async collect() {
             try {
-                const counts = await getQueue().getJobCounts('waiting', 'active', 'delayed', 'failed');
+                const counts = await bounded(getQueue().getJobCounts('waiting', 'active', 'delayed', 'failed'));
                 for (const [state, n] of Object.entries(counts)) this.set({ state }, n);
-            } catch { /* Redis unreachable: keep the old values */ }
+            } catch { this.reset(); }
         },
     });
 }
 
 export function metricsMiddleware(req, res, next) {
     if (req.path === '/metrics') return next();
+    // Express restores baseUrl while errors unwind out of the router.
+    const prefix = req.path.match(/^\/api\/(ai|queue|user)(?=\/)/)?.[0] || '';
     const end = httpDuration.startTimer();
     res.on('finish', () => {
-        const route = req.route ? `${req.baseUrl}${req.route.path}` : 'unmatched';
+        const route = req.route ? `${prefix}${req.route.path}` : 'unmatched';
         end({ method: req.method, route, status_code: res.statusCode });
     });
     next();
 }
 
 export async function metricsHandler(req, res) {
-    res.set('Content-Type', client.register.contentType);
+    res.setHeader('Content-Type', client.register.contentType);
     res.end(await client.register.metrics());
 }

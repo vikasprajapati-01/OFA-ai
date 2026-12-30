@@ -1,5 +1,3 @@
-import React from 'react'
-
 import Navbar from '../components/Navbar'
 import Hero from '../components/Hero'
 import AIComp from '../components/AIComp'
@@ -11,11 +9,11 @@ const Home = () => {
     <>
       <Navbar />
 
-      <Hero />
-
-      <AIComp />
-
-      <Plans />
+      <main>
+        <Hero />
+        <AIComp />
+        <Plans />
+      </main>
 
       <Footer />
     </>

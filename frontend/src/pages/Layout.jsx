@@ -1,127 +1,48 @@
-import React, { useState } from 'react'
-import { Outlet, useNavigate } from 'react-router-dom'
-import { FiX } from 'react-icons/fi'
-import { AiOutlineMenu } from 'react-icons/ai'
-import { HiSun, HiMoon } from 'react-icons/hi2'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { Outlet, useLocation } from 'react-router-dom'
+import { useUser, SignIn, ClerkFailed } from '@clerk/react'
 import Sidebar from '../components/Sidebar'
-import Logo from '../assets/Unomate.png'
-import { useUser, SignIn } from '@clerk/react'
-import { useTheme } from '../context/ThemeContext'
+import Navbar from '../components/Navbar'
+import { useApi } from '../api'
 
-const Layout = () => {
-  const navigate = useNavigate()
-  const [sidebar, setSidebar] = useState(false)
-  const { user } = useUser()
-  const { theme, toggleTheme } = useTheme()
-
-  return user ? (
-    <div style={{
-      display: 'flex',
-      flexDirection: 'column',
-      height: '100vh',
-      background: 'var(--bg)',
-      color: 'var(--text)',
-    }}>
-      {/* Top nav */}
-      <nav style={{
-        width: '100%',
-        height: '60px',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        padding: '0 20px',
-        background: 'var(--nav-bg)',
-        backdropFilter: 'blur(16px)',
-        WebkitBackdropFilter: 'blur(16px)',
-        borderBottom: '1px solid var(--border)',
-        flexShrink: 0,
-        zIndex: 20,
-      }}>
-        <img
-          src={Logo}
-          alt="Unomate"
-          onClick={() => navigate('/')}
-          style={{ height: '32px', cursor: 'pointer', objectFit: 'contain' }}
-        />
-
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-          {/* Theme toggle */}
-          <button
-            onClick={toggleTheme}
-            title="Toggle theme"
-            style={{
-              background: 'var(--card)',
-              border: '1px solid var(--border)',
-              borderRadius: '8px',
-              width: '34px',
-              height: '34px',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              cursor: 'pointer',
-              color: 'var(--text-secondary)',
-            }}
-          >
-            {theme === 'dark'
-              ? <HiSun style={{ width: '16px', height: '16px', color: '#f59e0b' }} />
-              : <HiMoon style={{ width: '16px', height: '16px', color: '#6366f1' }} />
-            }
-          </button>
-
-          {/* Mobile sidebar toggle */}
-          <button
-            onClick={() => setSidebar(s => !s)}
-            style={{
-              display: 'none',
-              background: 'var(--card)',
-              border: '1px solid var(--border)',
-              borderRadius: '8px',
-              width: '34px',
-              height: '34px',
-              alignItems: 'center',
-              justifyContent: 'center',
-              cursor: 'pointer',
-              color: 'var(--text-secondary)',
-            }}
-            className="mobile-menu-btn"
-          >
-            {sidebar
-              ? <FiX style={{ width: '16px', height: '16px' }} />
-              : <AiOutlineMenu style={{ width: '16px', height: '16px' }} />
-            }
-          </button>
-        </div>
-      </nav>
-
-      {/* Body */}
-      <div style={{ flex: 1, display: 'flex', overflow: 'hidden', position: 'relative' }}>
-        <Sidebar sidebar={sidebar} setSidebar={setSidebar} />
-        <main style={{
-          flex: 1,
-          overflow: 'hidden',
-          background: 'var(--bg)',
-        }}>
-          <Outlet />
-        </main>
-      </div>
-
-      <style>{`
-        @media (max-width: 640px) {
-          .mobile-menu-btn { display: flex !important; }
-        }
-      `}</style>
+function Workspace() {
+  const [menu, setMenu] = useState(false)
+  const [usage, setUsage] = useState()
+  const api = useApi()
+  const version = useRef(0)
+  const reload = useCallback(async (fresh=false) => {
+    const current = ++version.current
+    const data = await api('user/usage',{fresh:!!fresh}).catch(()=>null)
+    if (current === version.current) setUsage(data)
+  }, [api])
+  useEffect(()=>{
+    let last = Date.now()
+    const refresh = () => {
+      if (Date.now()-last < 3000) return
+      last = Date.now()
+      reload(true)
+    }
+    const timer = setTimeout(()=>reload(true), 0)
+    window.addEventListener('focus', refresh)
+    return () => { clearTimeout(timer); window.removeEventListener('focus', refresh) }
+  }, [reload])
+  return <div onKeyDown={e=>{if(e.key==='Escape') setMenu(false)}}>
+    <Navbar menu={menu} toggle={()=>setMenu(!menu)}/>
+    <div className="workspace">
+      <Sidebar {...{menu, usage, reload}} close={()=>setMenu(false)}/>
+      <main className="work"><Outlet context={{usage,reload}}/></main>
     </div>
-  ) : (
-    <div style={{
-      display: 'flex',
-      alignItems: 'center',
-      justifyContent: 'center',
-      height: '100vh',
-      background: 'var(--bg)',
-    }}>
-      <SignIn forceRedirectUrl="/ai" />
-    </div>
-  )
+  </div>
 }
 
-export default Layout
+export default function Layout() {
+  const {user, isLoaded} = useUser()
+  const {pathname} = useLocation()
+  if (!isLoaded) return <main className="wrap">
+    <ClerkFailed><p role="alert">Account access unavailable. <button onClick={()=>location.reload()}>Retry</button></p></ClerkFailed>
+    <div aria-label="Loading workspace" className="skeleton loading"/></main>
+  if (!user) return <><Navbar/><main className="signin">
+    <h1>Sign in to your workspace</h1><SignIn routing="hash" forceRedirectUrl={pathname} signUpForceRedirectUrl={pathname}/>
+  </main></>
+  return <Workspace key={user.id}/>
+}

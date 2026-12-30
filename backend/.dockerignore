@@ -1,4 +1,12 @@
-node_modules
-.env
-.env.*
-npm-debug.log
+*
+!package*.json
+!*.js
+!config/
+!controller/
+!middleware/
+!routes/
+!services/
+!test/
+
+!migrations/
+!migrations/*.sql

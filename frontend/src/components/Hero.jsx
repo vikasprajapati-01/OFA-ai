@@ -1,155 +1,63 @@
-import React from 'react'
-import { useNavigate } from 'react-router-dom'
-import { TbSparkles } from 'react-icons/tb'
-import { HiArrowRight } from 'react-icons/hi2'
-import { useClerk } from '@clerk/react'
+import { useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { LuPlay, LuArrowRight, LuX, LuFeather, LuChevronRight } from 'react-icons/lu'
 
-const Hero = () => {
-  const navigate = useNavigate()
-  const { openSignIn } = useClerk()
-
-  return (
-    <section style={{
-      position: 'relative',
-      minHeight: '100vh',
-      display: 'flex',
-      alignItems: 'center',
-      justifyContent: 'center',
-      overflow: 'hidden',
-      background: 'var(--bg)',
-      paddingTop: '64px',
-    }}>
-      {/* Decorative glow orbs */}
-      <div className="glow-orb" style={{
-        width: '600px', height: '600px',
-        background: 'radial-gradient(circle, #6366f1, transparent)',
-        top: '-100px', left: '-150px',
-        animationDelay: '0s',
-      }} />
-      <div className="glow-orb" style={{
-        width: '500px', height: '500px',
-        background: 'radial-gradient(circle, #8b5cf6, transparent)',
-        bottom: '-80px', right: '-120px',
-        animationDelay: '3s',
-      }} />
-      <div className="glow-orb" style={{
-        width: '300px', height: '300px',
-        background: 'radial-gradient(circle, #0ea5e9, transparent)',
-        top: '50%', left: '50%',
-        transform: 'translate(-50%, -50%)',
-        animationDelay: '1.5s',
-        opacity: 0.12,
-      }} />
-
-      {/* Grid overlay */}
-      <div style={{
-        position: 'absolute', inset: 0,
-        backgroundImage: `
-          linear-gradient(var(--border) 1px, transparent 1px),
-          linear-gradient(90deg, var(--border) 1px, transparent 1px)
-        `,
-        backgroundSize: '60px 60px',
-        opacity: 0.4,
-        pointerEvents: 'none',
-      }} />
-
-      {/* Content */}
-      <div style={{
-        position: 'relative',
-        zIndex: 1,
-        textAlign: 'center',
-        padding: '0 1.5rem',
-        maxWidth: '800px',
-      }}>
-        {/* Badge */}
-        <div style={{
-          display: 'inline-flex',
-          alignItems: 'center',
-          gap: '8px',
-          background: 'var(--accent-light)',
-          border: '1px solid var(--accent)',
-          borderRadius: '99px',
-          padding: '6px 16px',
-          marginBottom: '32px',
-          fontSize: '0.8rem',
-          color: 'var(--accent)',
-          fontWeight: 500,
-        }}>
-          <TbSparkles style={{ width: '15px', height: '15px' }} />
-          Powered by Advanced AI
-        </div>
-
-        {/* Headline */}
-        <h1 style={{
-          fontSize: 'clamp(2.5rem, 6vw, 5rem)',
-          fontWeight: 800,
-          lineHeight: 1.1,
-          marginBottom: '24px',
-          color: 'var(--text)',
-        }}>
-          Let{' '}
-          <span style={{
-            background: 'linear-gradient(135deg, #6366f1, #8b5cf6, #0ea5e9)',
-            WebkitBackgroundClip: 'text',
-            WebkitTextFillColor: 'transparent',
-            backgroundClip: 'text',
-          }}>
-            AI
-          </span>
-          {' '}create<br />for you
-        </h1>
-
-        {/* Subtitle */}
-        <p style={{
-          fontSize: '1.1rem',
-          color: 'var(--text-secondary)',
-          maxWidth: '500px',
-          margin: '0 auto 40px',
-          lineHeight: 1.7,
-        }}>
-          Transform your creativity with premium AI tools. Generate images, write articles, enhance workflows, and more.
-        </p>
-
-        {/* CTA Buttons */}
-        <div style={{ display: 'flex', gap: '14px', justifyContent: 'center', flexWrap: 'wrap' }}>
-          <button
-            onClick={() => navigate('/ai')}
-            className="btn-accent"
-            style={{ padding: '13px 32px', fontSize: '1rem', borderRadius: '12px' }}
-          >
-            Try now free <HiArrowRight />
-          </button>
-          <button
-            className="btn-ghost"
-            style={{ padding: '13px 32px', fontSize: '1rem', borderRadius: '12px' }}
-          >
-            Watch Demo
-          </button>
-        </div>
-
-        {/* Social proof */}
-        <div style={{
-          marginTop: '56px',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          gap: '32px',
-          flexWrap: 'wrap',
-        }}>
-          {[
-            { label: '6+ AI Tools', sub: 'All in one place' },
-            { label: '100% Secure', sub: 'Powered by Clerk' },
-            { label: 'Free to Start', sub: 'No credit card' },
-          ].map(({ label, sub }) => (
-            <div key={label} style={{ textAlign: 'center' }}>
-              <div style={{ fontWeight: 700, fontSize: '1.1rem', color: 'var(--text)' }}>{label}</div>
-              <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginTop: '2px' }}>{sub}</div>
-            </div>
-          ))}
-        </div>
-      </div>
-    </section>
-  )
+function Coast() {
+  return <svg className="coast" viewBox="0 0 480 185" role="img" aria-label="Illustrated sailboat off the Amalfi Coast">
+    <rect width="480" height="185" fill="#f6e6c9"/>
+    <circle cx="295" cy="75" r="48" fill="#ef985d"/>
+    <path fill="#aec9b9" d="M0 43Q42 12 130 71T245 95Q310 74 328 80T480 46V150H0Z"/>
+    <path fill="#72aaa0" d="M0 59Q72 34 155 89T292 112L480 97V130H0Z"/>
+    <path fill="#36897f" d="M0 115H480V185H0Z"/>
+    <path fill="#1a6356" d="M0 0Q35 5 51 62T126 112L187 126L0 151ZM480 34Q456 54 443 77T390 119L480 125Z"/>
+    <path fill="#123f36" d="M0 74Q46 57 70 107T118 153L194 185H0ZM480 92Q448 95 426 141L342 185H480Z"/>
+    {[75,96,117,138].map((x,i)=><g key={x} transform={`translate(${x} ${86+i*7})`}>
+      <rect x="-11" width="21" height="22" fill={i%2 ? '#f9d290' : '#fff5da'}/><path d="M-13 0L0 -9L12 0" fill="#c86b47"/>
+      <path d="M-6 7h4v6h-4zm9 0h4v6H3z" fill="#173e37"/>
+    </g>)}
+    <path d="M196 39l6 3 6-5m7 11 5 2 6-4m147-10 4 2 6-5" stroke="#27443f" strokeWidth="1.6" fill="none"/>
+    <path d="M273 144h38l-7 6h-25Z" fill="#133830"/><path fill="#fff9ea" d="M293 100v41h-18zm3 9 13 32h-13Z"/>
+    <path d="M225 129h32m-92 14h42m111-6h37m-112 25h53m-74-9h15m71 0h9m-10 18h31" stroke="#b4d8c4" strokeWidth="2"/>
+  </svg>
 }
 
-export default Hero
+const samples = [
+  ['Choose a topic', 'Plan a two-day trip along the Amalfi Coast by ferry, starting in Salerno.'],
+  ['Write an article', 'Take the first ferry to Amalfi and walk to Atrani for breakfast. Save the second day for Positano, when you can arrive before the crowds.'],
+  ['Try a headline', 'Two Days on the Amalfi Coast, No Car Required'],
+]
+
+export default function Hero() {
+  const dialog = useRef(null)
+  const [step, setStep] = useState(0)
+  return <section className="wrap hero">
+    <div>
+      <div className="eyebrow">OFA / AI WORKSPACE</div>
+      <h1>Write, design<br/>and <em>refine.</em></h1>
+      <p>Draft an article, edit a photo or get a second look at your resume. Keep every result in one workspace.</p>
+      <div className="row actions">
+        <Link to="/ai" className="button">Start creating <LuArrowRight/></Link>
+        <button className="button outline" onClick={()=>{setStep(0); dialog.current.showModal()}}><LuPlay/> Watch demo</button>
+      </div>
+      <small>10 free generations across writing and image creation.</small>
+    </div>
+    <div className="preview">
+      <div className="row"><LuFeather/> Article writer <span className="tag end">Sample draft</span></div>
+      <Coast/>
+      <h2>Two days on the Amalfi Coast</h2>
+      <p>Skip the rental car. The best view of these pastel villages is from the water, with salt in the air and a ferry ticket in your pocket.</p>
+    </div>
+    <dialog ref={dialog} aria-labelledby="walkthrough">
+      <div className="row"><span className="eyebrow">SAMPLE · {step+1} / 3</span>
+        <button onClick={()=>dialog.current.close()} className="icon end" aria-label="Close demo"><LuX/></button></div>
+      <Coast/>
+      <h2 id="walkthrough">{samples[step][0]}</h2>
+      <p>{samples[step][1]}</p>
+      <div className="row">
+        <button className="button outline" disabled={!step} onClick={()=>setStep(step-1)}>Back</button>
+        {step<2 ? <button className="button end" onClick={()=>setStep(step+1)}>Next <LuChevronRight/></button> :
+        <Link className="button end" to="/ai/generate-article">Try article writer</Link>}
+      </div>
+    </dialog>
+  </section>
+}

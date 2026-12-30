@@ -1,8 +1,10 @@
+import { localURL } from './local.js';
 import http from 'k6/http';
 import { check, sleep } from 'k6';
 import encoding from 'k6/encoding';
+import execution from 'k6/execution';
 
-const BASE_URL = __ENV.BASE_URL || 'http://localhost:3001';
+const BASE_URL = localURL('http://127.0.0.1:8080');
 const SECRET = __ENV.SECRET;
 const VUS = Number(__ENV.VUS) || 100;
 const HOLD = __ENV.HOLD || '3m';
@@ -17,7 +19,7 @@ const TINY_PNG = encoding.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcS
 // Only HTTP 200 counts as success. Everything else shows up in http_req_failed.
 http.setResponseCallback(http.expectedStatuses(200));
 
-export const options = {
+export const options = { maxRedirects: 0,
   stages: [
     { duration: RAMP, target: VUS },   // users arrive gradually
     { duration: HOLD, target: VUS },   // everyone active
@@ -36,17 +38,17 @@ export const options = {
   },
 };
 
-// CAPACITY MODE: -e RATE=1000 sends 1000 requests per second (instead of a fixed number of users).
-// Rough guide: users who each act every ~6 s  =>  RATE x 6 simulated active users.
 if (RATE) {
   delete options.stages;
+  const maxVUs = Number(__ENV.MAXVUS) || 4000;
   options.scenarios = {
     capacity: {
       executor: 'ramping-arrival-rate',
       startRate: Math.max(1, Math.round(RATE / 5)),
       timeUnit: '1s',
-      preAllocatedVUs: Math.min(Math.round(RATE * 0.7), 1500),
-      maxVUs: Number(__ENV.MAXVUS) || 4000,
+      // A few simultaneous image requests can occupy every VU in a small smoke run.
+      preAllocatedVUs: Math.min(Math.max(20, Math.round(RATE * 0.7)), 1500, maxVUs),
+      maxVUs,
       stages: [
         { duration: '30s', target: RATE },
         { duration: HOLD_RATE, target: RATE },
@@ -54,7 +56,7 @@ if (RATE) {
       ],
     },
   };
-  // stop the run early if the server is clearly failing
+  if (RATE <= 10) options.thresholds.dropped_iterations = ['count==0'];
   options.thresholds.http_req_failed = [{ threshold: 'rate<0.05', abortOnFail: true, delayAbortEval: '40s' }];
 }
 
@@ -80,11 +82,11 @@ const postJson = (path, body, user, plan, endpoint) =>
 export default function () {
   const premium = __VU % 10 < 3;                      // 30% premium users
   const plan = premium ? 'premium' : 'free';
+  const run = execution.scenario.startTime;
   const user = premium
-    ? `loadtest_prem_${__VU}`
-    : `loadtest_free_${__VU}_${Math.floor(__ITER / 8)}`; // new free identity every 8 iterations
+    ? `loadtest_prem_${run}_${__VU}`
+    : `loadtest_free_${run}_${__VU}_${Math.floor(__ITER / 8)}`;
 
-    // MIX=all (default), MIX=nolist (never browse creations), MIX=listonly (only browse creations)
   const roll =
     MIX === 'nolist' ? 0.55 + Math.random() * (premium ? 0.45 : 0.40)
     : MIX === 'listonly' || MIX === 'seeded' ? 0

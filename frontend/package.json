@@ -7,11 +7,14 @@
     "dev": "vite",
     "build": "vite build",
     "lint": "eslint .",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test": "node test/browser.mjs",
+    "lab": "node test/lab.mjs",
+    "test:lab": "node test/lab-smoke.mjs"
   },
   "dependencies": {
-    "@clerk/clerk-react": "^5.61.8",
     "@clerk/react": "^6.4.5",
+    "@fontsource-variable/dm-sans": "^6.0.1",
     "@tailwindcss/vite": "^4.2.4",
     "axios": "^1.18.1",
     "react": "^19.2.5",
@@ -33,6 +36,7 @@
     "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-react-refresh": "^0.5.2",
     "globals": "^17.5.0",
+    "playwright": "^1.66.1",
     "vite": "^8.0.10"
   }
 }

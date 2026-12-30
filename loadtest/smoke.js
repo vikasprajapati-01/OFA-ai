@@ -1,14 +1,15 @@
+import { localURL } from './local.js';
 import http from 'k6/http';
 import { check, group } from 'k6';
 import encoding from 'k6/encoding';
 
-const BASE_URL = __ENV.BASE_URL || 'http://localhost:3001';
+const BASE_URL = localURL('http://127.0.0.1:8080');
 const SECRET = __ENV.SECRET;
 
 // 1x1 PNG, enough for the fake upload endpoints
 const TINY_PNG = encoding.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==');
 
-export const options = {
+export const options = { maxRedirects: 0,
   vus: 1,
   iterations: 1,
   thresholds: { checks: ['rate==1'] }, // any failed check fails the whole run
@@ -55,7 +56,7 @@ export default function () {
     const image = postJson('/api/ai/generate-image', { prompt: 'A red robot' }, premium, 'premium');
     check(image, {
       'image 200 + success': (r) => r.status === 200 && r.json('success') === true,
-      'image returns url': (r) => String(r.json('data')).startsWith('https://'),
+      'image returns local data': (r) => String(r.json('data')).startsWith('data:image/png;'),
     });
   });
 
