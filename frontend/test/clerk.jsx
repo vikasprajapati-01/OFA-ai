@@ -8,6 +8,10 @@ export const useUser = () => ({
 export const ClerkProvider = ({children}) => children
 export const useClerk = () => ({
   status:location.search.includes('unavailable') ? 'error' : 'ready',
+  __internal_environment:{commerceSettings:{billing:{user:{
+    enabled:!location.search.includes('billing-off'),
+    hasPaidPlans:!location.search.includes('free-only') && !location.search.includes('billing-off')
+  }}}},
   openUserProfile:()=>window.alert('Test profile')
 })
 export const SignIn = ({forceRedirectUrl, signUpUrl, withSignUp, transferable}) =>

@@ -228,6 +228,17 @@ try {
   await page.goto(origin+'/plans?unavailable')
   await button('Reload plans').waitFor()
   assert.equal(await page.getByText('Test pricing').count(),0)
+  for (const path of ['/?billing-off&guest','/plans?billing-off','/plans?free-only']) {
+    await page.goto(origin+path)
+    const plans = page.locator('#plans')
+    await plans.getByText('Upgrades are currently unavailable.').waitFor()
+    assert.equal(await plans.getByRole('listitem').count(),6)
+    assert.equal(await plans.getByText('Test pricing').count(),0)
+    assert.equal(await plans.getByRole('alert').count(),0)
+    assert.equal(await button('Manage subscription').count(),path.includes('free-only') ? 1 : 0)
+    const name = path.includes('guest') ? 'Sign in to start' : 'Open workspace'
+    assert.equal(await plans.getByRole('link',{name}).getAttribute('href'),'/ai')
+  }
   assert.deepEqual(errors,[])
   console.log('Generation, lost-response retry, queue polling, theme and guest sign-in passed')
 } finally {
