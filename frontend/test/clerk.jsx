@@ -10,6 +10,10 @@ export const useClerk = () => ({
   status:location.search.includes('unavailable') ? 'error' : 'ready',
   openUserProfile:()=>window.alert('Test profile')
 })
-export const SignIn = ({forceRedirectUrl}) => <div data-destination={forceRedirectUrl}>Test login</div>
+export const SignIn = ({forceRedirectUrl, signUpUrl, withSignUp, transferable}) =>
+  <div data-destination={forceRedirectUrl} data-combined={withSignUp} data-transfer={transferable}
+    data-signup={signUpUrl}>Test login</div>
+export const SignUp = ({forceRedirectUrl, signInUrl}) =>
+  <div data-destination={forceRedirectUrl} data-login={signInUrl}>Test registration</div>
 export const UserButton = () => <span className="symbol">A</span>
 export const PricingTable = () => <div>Test pricing</div>
