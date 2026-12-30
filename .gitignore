@@ -1,5 +1,10 @@
+.env
+.env.*
+!.env.example
+.vercel/
+*.log
 
 loadtest/*.json
-loadtest/*.log
+loadtest/*.jsonl
 
 loadtest/real.pdf

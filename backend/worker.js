@@ -1,50 +1,50 @@
-import 'dotenv/config';
+import './config/labOnly.js';
+import { metrics, log } from './config/runtime.js';
+import { createServer } from 'node:http';
 import { Worker } from 'bullmq';
-import sql, { refundFreeUsage } from './config/db.js';
-import { invalidateCreations } from './config/cache.js';
-import { getAiText } from './services/aiText.js';
-import { QUEUE_NAME, redisConnection } from './config/queue.js';
+import { QUEUE_NAME, connection, getQueue } from './config/queue.js';
+import { count } from './config/events.js';
+import { pool } from './config/db.js';
+import { redis } from './config/cache.js';
+import { processJob, recover } from './services/jobs.js';
+import { fail } from './services/operations.js';
 
-if (!process.env.REDIS_URL) throw new Error('worker.js needs REDIS_URL.');
-if (process.env.VERCEL) throw new Error('The worker must never run on Vercel.');
-
-const CONCURRENCY = Number(process.env.WORKER_CONCURRENCY) || 5;
-
-// One job = one AI call + one database insert. Runs up to CONCURRENCY jobs at the same time.
-const worker = new Worker(QUEUE_NAME, async (job) => {
-    const { userId, prompt, type } = job.data;
-    const content = await getAiText(prompt);
-    await sql`INSERT INTO creations (user_id, prompt, content, type) VALUES (${userId}, ${prompt}, ${content}, ${type})`;
-    await invalidateCreations(userId);
-    return { content };
-}, { connection: redisConnection(), concurrency: CONCURRENCY });
-
-let done = 0;
-worker.on('completed', () => { done++; });
-
-worker.on('failed', async (job, err) => {
-    if (!job) return;
-    console.error(`[worker] job ${job.id} attempt ${job.attemptsMade}/${job.opts.attempts} failed: ${err.message}`);
-    // Give the free-usage slot back only after the last attempt has failed
-    if (job.attemptsMade >= (job.opts.attempts ?? 1) && job.data.reserved) {
-        await refundFreeUsage(job.data.userId).catch((e) => console.error('[worker] refund failed:', e.message));
-    }
+const worker = new Worker(QUEUE_NAME, job => processJob(job), {
+    connection, concurrency: Number(process.env.WORKER_CONCURRENCY || 5)
 });
+worker.on('failed', async job => {
+    if (!job) return;
+    const terminal = job.attemptsMade >= job.opts.attempts;
+    count(terminal ? 'job_failed' : 'job_retry');
+    log('attempt_failed', { operationId: job.id, attempt: job.attemptsMade, terminal });
+    if (terminal) await fail(job.id).catch(() => {}); // recover() retries pending refunds
+});
+worker.on('error', () => count('worker_error'));
 
-worker.on('error', (err) => console.error('[worker] error:', err.message));
+let inFlight;
+const interval = setInterval(() => {
+    inFlight ??= recover().catch(() => count('recovery_error')).finally(() => { inFlight = null; });
+}, 3000);
+let monitor;
+if (metrics) {
+    const { metricsHandler } = await import('./config/metrics.js');
+    monitor = createServer((req, res) => {
+        if (req.url !== '/metrics') return res.writeHead(404).end();
+        metricsHandler(req, res).catch(() => res.writeHead(503).end());
+    }).listen(3001);
+}
 
-setInterval(() => console.log(`[worker] completed so far: ${done}`), 10000).unref();
-console.log(`[worker] started: queue=${QUEUE_NAME} concurrency=${CONCURRENCY}`);
-
-// Graceful stop: finish the jobs that are running, then exit
-let shuttingDown = false;
-const shutdown = async (signal) => {
-    if (shuttingDown) return;
-    shuttingDown = true;
-    console.log(`[worker] ${signal} received: finishing active jobs, then exiting`);
+let stopping = false;
+async function shutdown() {
+    if (stopping) return;
+    stopping = true;
+    clearInterval(interval);
+    monitor?.close();
     await worker.close();
-    console.log('[worker] closed');
-    process.exit(0);
-};
-process.on('SIGTERM', () => shutdown('SIGTERM'));
-process.on('SIGINT', () => shutdown('SIGINT'));
+    await inFlight;
+    await getQueue().close();
+    redis?.disconnect();
+    await pool.end();
+}
+process.on('SIGTERM', shutdown);
+process.on('SIGINT', shutdown);
